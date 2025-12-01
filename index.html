@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Daggerheart Difficulty Helper – Target Success Calculator</title>
+
+  <!-- Minimal nice public CSS framework -->
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/water.css@2/out/light.min.css">
+
+  <style>
+    body {
+      max-width: 1200px;
+      margin: 2rem auto;
+    }
+    h1 {
+      text-align: center;
+    }
+    .lead {
+      max-width: 780px;
+      margin: 0.5rem auto 0.25rem auto;
+      text-align: center;
+      font-size: 0.98rem;
+    }
+    .lead-secondary {
+      max-width: 780px;
+      margin: 0 auto 1.5rem auto;
+      text-align: center;
+      font-size: 0.9rem;
+      opacity: 0.95;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+    .controls label {
+      font-weight: 600;
+    }
+    .controls input[type="number"] {
+      width: 7rem;
+    }
+    .hint {
+      text-align: center;
+      font-size: 0.85rem;
+      opacity: 0.8;
+      margin-bottom: 1.25rem;
+    }
+    .tables {
+      margin-bottom: 2rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    caption {
+      font-weight: 700;
+      margin-bottom: 0.35rem;
+      text-align: left;
+    }
+    th, td {
+      padding: 0.4rem 0.4rem;
+      border-bottom: 1px solid rgba(0,0,0,0.06);
+      vertical-align: top;
+    }
+    thead th {
+      border-bottom: 2px solid rgba(0,0,0,0.15);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      text-align: left;
+    }
+    tbody tr:nth-child(odd) {
+      background: rgba(0,0,0,0.018);
+    }
+    .no-solution {
+      font-size: 0.78rem;
+      opacity: 0.7;
+    }
+    .difficulty-cell {
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      white-space: nowrap;
+    }
+    .difficulty-cell:hover {
+      text-decoration-thickness: 2px;
+    }
+    #detail-section {
+      margin-top: 0.5rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(0,0,0,0.12);
+    }
+    #detail-section h2 {
+      text-align: left;
+      font-size: 1.05rem;
+      margin-bottom: 0.35rem;
+    }
+    #detail-section .hint-detail {
+      font-size: 0.85rem;
+      opacity: 0.85;
+      margin-bottom: 0.8rem;
+    }
+    #detail-tables {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.25rem;
+    }
+    #detail-tables table thead th:last-child,
+    #detail-tables table td:last-child {
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Daggerheart Difficulty Helper</h1>
+    <p class="lead">
+      Pick a desired <strong>overall success chance</strong> (including crits),
+      and see which <strong>Difficulties</strong> line up for each Tier under
+      Normal, Advantage (<code>+d6</code>), and Disadvantage (<code>-d6</code>).
+    </p>
+    <p class="lead-secondary">
+      Each Tier assumes a rough band of effective modifiers. For every modifier
+      in that band we find the hardest Difficulty that still hits your target
+      chance, then list the unique Difficulties for that Tier+mode. Use that as
+      a narrative band: pick the Difficulty that feels right, then click it to
+      inspect exact odds for different heroes.
+    </p>
+  </header>
+
+  <section class="controls">
+    <label for="targetSuccess">Target success:</label>
+    <input id="targetSuccess"
+           type="number"
+           min="0"
+           max="100"
+           step="5"
+           value="50">
+    <span>%</span>
+
+    <span>
+      (0–100 in 5% steps; Difficulties from <strong>1</strong> to <strong>30</strong>.)
+    </span>
+  </section>
+
+  <div class="hint">
+    For each Tier &amp; mode we show all Difficulties that match your chosen
+    chance for some character in that Tier&rsquo;s modifier band.
+    Click any Difficulty to open detailed tables; changing the target success
+    clears the details.
+  </div>
+
+  <!-- Unified Tier x Mode table -->
+  <section class="tables">
+    <table>
+      <caption>Suggested Difficulties by Tier &amp; Mode</caption>
+      <thead>
+        <tr>
+          <th>Tier (modifier band)</th>
+          <th>With Advantage<br><small>Hope d12 + Fear d12 + d6 + mod</small></th>
+          <th>Normal<br><small>Hope d12 + Fear d12 + mod</small></th>
+          <th>With Disadvantage<br><small>Hope d12 + Fear d12 − d6 + mod</small></th>
+        </tr>
+      </thead>
+      <tbody id="tier-body"></tbody>
+    </table>
+  </section>
+
+  <!-- Detail view for a clicked Difficulty -->
+  <section id="detail-section" style="display:none;">
+    <h2 id="detail-title"></h2>
+    <div class="hint-detail">
+      Exact overall success chances (including crits) for modifiers
+      from 0 to 12 at the selected Difficulty, across all three modes.
+    </div>
+    <div id="detail-tables">
+      <section>
+        <h3>With Advantage</h3>
+        <table>
+          <caption id="detail-adv-caption"></caption>
+          <thead>
+            <tr>
+              <th>Modifier</th>
+              <th>Success %</th>
+            </tr>
+          </thead>
+          <tbody id="detail-advantage-body"></tbody>
+        </table>
+      </section>
+      <section>
+        <h3>Normal</h3>
+        <table>
+          <caption id="detail-norm-caption"></caption>
+          <thead>
+            <tr>
+              <th>Modifier</th>
+              <th>Success %</th>
+            </tr>
+          </thead>
+          <tbody id="detail-normal-body"></tbody>
+        </table>
+      </section>
+      <section>
+        <h3>With Disadvantage</h3>
+        <table>
+          <caption id="detail-dis-caption"></caption>
+          <thead>
+            <tr>
+              <th>Modifier</th>
+              <th>Success %</th>
+            </tr>
+          </thead>
+          <tbody id="detail-disadvantage-body"></tbody>
+        </table>
+      </section>
+    </div>
+  </section>
+
+  <script>
+    // ---- CONFIG ----
+    const MIN_DIFF = 1;
+    const MAX_DIFF = 30;
+
+    const MIN_MOD_DETAIL = 0;
+    const MAX_MOD_DETAIL = 12;
+
+    // Tier modifier bands: rough but practical.
+    const Tiers = [
+      { name: "Tier 1 – Rising Heroes",        minMod: 0, maxMod: 5 },
+      { name: "Tier 2 – Seasoned Adventurers", minMod: 3, maxMod: 8 },
+      { name: "Tier 3 – Veteran Champions",    minMod: 5, maxMod: 10 },
+      { name: "Tier 4 – Legendary Icons",      minMod: 7, maxMod: 12 }
+    ];
+
+    const D12_SIDES = 12;
+    const D6_SIDES  = 6;
+
+    const targetInput = document.getElementById('targetSuccess');
+    const tierBody    = document.getElementById('tier-body');
+
+    const detailSection     = document.getElementById('detail-section');
+    const detailTitle       = document.getElementById('detail-title');
+    const detailAdvCaption  = document.getElementById('detail-adv-caption');
+    const detailNormCaption = document.getElementById('detail-norm-caption');
+    const detailDisCaption  = document.getElementById('detail-dis-caption');
+    const detailAdvBody     = document.getElementById('detail-advantage-body');
+    const detailNormBody    = document.getElementById('detail-normal-body');
+    const detailDisBody     = document.getElementById('detail-disadvantage-body');
+
+    let lastValidTarget = 0.5; // as fraction (50%)
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    // Read target:
+    // - 0 -> tiny epsilon
+    // - 100 -> 0.9999
+    // - otherwise value/100
+    // Returns fraction or null if mid-edit/invalid.
+    function readTargetOrNull() {
+      const rawStr = targetInput.value;
+      if (rawStr.trim() === "") return null;
+
+      const raw = parseFloat(rawStr);
+      if (Number.isNaN(raw)) return null;
+
+      const clamped = clamp(raw, 0, 100);
+
+      if (clamped === 0) return 0.0001;
+      if (clamped === 100) return 0.9999;
+
+      return clamped / 100;
+    }
+
+    // Overall success probability (including crits as auto success)
+    function successProbability(mod, mode, difficulty) {
+      let success = 0;
+      let total = 0;
+
+      if (mode === "normal") {
+        for (let h = 1; h <= D12_SIDES; h++) {
+          for (let f = 1; f <= D12_SIDES; f++) {
+            total++;
+            const crit = (h === f);
+            const rollTotal = h + f + mod;
+            if (crit || rollTotal >= difficulty) success++;
+          }
+        }
+      } else if (mode === "advantage") {
+        for (let h = 1; h <= D12_SIDES; h++) {
+          for (let f = 1; f <= D12_SIDES; f++) {
+            for (let a = 1; a <= D6_SIDES; a++) {
+              total++;
+              const crit = (h === f);
+              const rollTotal = h + f + a + mod;
+              if (crit || rollTotal >= difficulty) success++;
+            }
+          }
+        }
+      } else if (mode === "disadvantage") {
+        for (let h = 1; h <= D12_SIDES; h++) {
+          for (let f = 1; f <= D12_SIDES; f++) {
+            for (let a = 1; a <= D6_SIDES; a++) {
+              total++;
+              const crit = (h === f);
+              const rollTotal = h + f - a + mod;
+              if (crit || rollTotal >= difficulty) success++;
+            }
+          }
+        }
+      }
+
+      return success / total;
+    }
+
+    // For a given mod & mode, find the hardest Difficulty in [MIN_DIFF, MAX_DIFF]
+    // with successProbability >= target. Returns difficulty or null.
+    function bestDifficultyForTarget(mod, mode, target) {
+      let best = null;
+      let prevProb = null;
+
+      for (let diff = MIN_DIFF; diff <= MAX_DIFF; diff++) {
+        const p = successProbability(mod, mode, diff);
+
+        if (p >= target) {
+          best = diff; // keep hardest that still works
+        } else if (prevProb !== null && prevProb >= target) {
+          // we've crossed below after being above; probabilities are monotone vs diff
+          break;
+        }
+
+        prevProb = p;
+      }
+
+      return best;
+    }
+
+    // Fill one cell (Tier x Mode) with recommended Difficulties
+    function fillModeCell(td, tier, mode, target) {
+      const diffSet = new Set();
+
+      for (let mod = tier.minMod; mod <= tier.maxMod; mod++) {
+        const best = bestDifficultyForTarget(mod, mode, target);
+        if (best !== null) diffSet.add(best);
+      }
+
+      if (diffSet.size === 0) {
+        td.innerHTML = '<span class="no-solution">—</span>';
+        return;
+      }
+
+      const sorted = Array.from(diffSet).sort((a, b) => a - b);
+      sorted.forEach((d, index) => {
+        const span = document.createElement("span");
+        span.textContent = d;
+        span.classList.add("difficulty-cell");
+        span.dataset.difficulty = String(d);
+        td.appendChild(span);
+        if (index < sorted.length - 1) {
+          td.appendChild(document.createTextNode(", "));
+        }
+      });
+    }
+
+    // Render unified tier table
+    function renderTierTable(target) {
+      tierBody.innerHTML = "";
+
+      Tiers.forEach(tier => {
+        const tr = document.createElement("tr");
+
+        const tierTd = document.createElement("td");
+        tierTd.textContent =
+          `${tier.name} (mods ${tier.minMod}–${tier.maxMod})`;
+        tr.appendChild(tierTd);
+
+        const advTd  = document.createElement("td");
+        const normTd = document.createElement("td");
+        const disTd  = document.createElement("td");
+
+        fillModeCell(advTd,  tier, "advantage",    target);
+        fillModeCell(normTd, tier, "normal",       target);
+        fillModeCell(disTd,  tier, "disadvantage", target);
+
+        tr.appendChild(advTd);
+        tr.appendChild(normTd);
+        tr.appendChild(disTd);
+
+        tierBody.appendChild(tr);
+      });
+    }
+
+    function fmtPercent(p) {
+      return (p * 100).toFixed(2) + "%";
+    }
+
+    function clearDetail() {
+      detailSection.style.display = "none";
+      detailAdvBody.innerHTML = "";
+      detailNormBody.innerHTML = "";
+      detailDisBody.innerHTML = "";
+    }
+
+    function renderDetailTables(difficulty) {
+      detailTitle.textContent = `Detailed odds at Difficulty ${difficulty}`;
+      detailAdvCaption.textContent =
+        `Success chances at Difficulty ${difficulty} with Advantage`;
+      detailNormCaption.textContent =
+        `Success chances at Difficulty ${difficulty} with Normal rolls`;
+      detailDisCaption.textContent =
+        `Success chances at Difficulty ${difficulty} with Disadvantage`;
+
+      detailAdvBody.innerHTML = "";
+      detailNormBody.innerHTML = "";
+      detailDisBody.innerHTML = "";
+
+      for (let mod = MIN_MOD_DETAIL; mod <= MAX_MOD_DETAIL; mod++) {
+        const modLabel = (mod >= 0 ? "+" : "") + mod;
+
+        const pA = successProbability(mod, "advantage", difficulty);
+        const trA = document.createElement("tr");
+        trA.innerHTML = `<td>${modLabel}</td><td>${fmtPercent(pA)}</td>`;
+        detailAdvBody.appendChild(trA);
+
+        const pN = successProbability(mod, "normal", difficulty);
+        const trN = document.createElement("tr");
+        trN.innerHTML = `<td>${modLabel}</td><td>${fmtPercent(pN)}</td>`;
+        detailNormBody.appendChild(trN);
+
+        const pD = successProbability(mod, "disadvantage", difficulty);
+        const trD = document.createElement("tr");
+        trD.innerHTML = `<td>${modLabel}</td><td>${fmtPercent(pD)}</td>`;
+        detailDisBody.appendChild(trD);
+      }
+
+      detailSection.style.display = "block";
+    }
+
+    // Recalculate on valid input; do not hook blur, so clicks work first time.
+    function updateAll() {
+      const t = readTargetOrNull();
+      if (t === null) return;          // mid-edit
+      lastValidTarget = t;
+      renderTierTable(t);
+    }
+
+    targetInput.addEventListener("input", () => {
+      clearDetail();
+      updateAll();
+    });
+
+    // Click handler for Difficulty cells
+    document.addEventListener("click", (event) => {
+      const cell = event.target.closest(".difficulty-cell");
+      if (!cell) return;
+      const diff = parseInt(cell.dataset.difficulty, 10);
+      if (!Number.isNaN(diff)) {
+        renderDetailTables(diff);
+      }
+    });
+
+    // Initial render
+    renderTierTable(lastValidTarget);
+  </script>
+</body>
+</html>
